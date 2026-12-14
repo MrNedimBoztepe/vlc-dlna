@@ -1,0 +1,5 @@
+.DS_Store
+._*
+/vlc-dlna
+/vlc-dlna.exe
+/dist/

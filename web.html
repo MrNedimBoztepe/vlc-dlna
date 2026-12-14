@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VLC media server</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--fg:#1d1d1b;--muted:#6b6a66;--line:#e3e1dc;--acc:#d9650a;--accbg:#fdf0e4;--danger:#c4321f;--ok:#2f7d32}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#211f1d;--fg:#ecebe8;--muted:#9a9893;--line:#34312e;--acc:#ff9330;--accbg:#3a2614;--danger:#ff6b57;--ok:#7bc47f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 -apple-system,system-ui,Segoe UI,Roboto,sans-serif}
+header{padding:14px 16px 0;border-bottom:1px solid var(--line);background:var(--card)}
+.top{display:flex;gap:10px;align-items:center;max-width:980px;margin:0 auto}
+.top b{font-size:17px}.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}.dot.off{background:var(--danger)}
+nav{display:flex;gap:4px;max-width:980px;margin:10px auto 0;overflow-x:auto}
+nav a{padding:8px 12px;border-bottom:2px solid transparent;color:var(--muted);white-space:nowrap}
+nav a.on{color:var(--fg);border-color:var(--acc)}
+main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}.row:first-of-type{border-top:0}
+.grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.nowrap{white-space:nowrap}.muted{color:var(--muted);font-size:13px}
+button,input,select{font:inherit}
+button{border:1px solid var(--line);background:transparent;color:var(--fg);padding:5px 10px;border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--acc)}button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.danger{color:var(--danger)}button.danger:hover{border-color:var(--danger)}
+input[type=text],input[type=number],select{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);min-width:0}
+input[type=text],input[type=number]{flex:1}
+.field{display:grid;grid-template-columns:minmax(160px,260px) 1fr;gap:4px 14px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.field:first-of-type{border-top:0}.field .hint{grid-column:2;color:var(--muted);font-size:12.5px}
+.field.check{grid-template-columns:1fr}.field.check .hint{grid-column:1;padding-left:26px}
+.field input[type=checkbox]{width:16px;height:16px;margin-right:8px;accent-color:var(--acc)}
+.field label{display:flex;align-items:center}
+@media (max-width:560px){.field{grid-template-columns:1fr}.field .hint{grid-column:1}}
+.bar{position:sticky;bottom:0;display:flex;gap:10px;justify-content:flex-end;align-items:center;padding:12px 16px;background:var(--card);border-top:1px solid var(--line);margin:0 -16px -14px;border-radius:0 0 10px 10px}
+.changed{color:var(--acc);font-size:13px}
+a{color:var(--acc);text-decoration:none}.crumbs a{margin-right:6px}.folder{cursor:pointer}
+.hidden{display:none!important}
+.prog{height:3px;background:var(--line);border-radius:2px;margin-top:4px;max-width:240px}.prog i{display:block;height:100%;background:var(--acc);border-radius:2px}
+code{font-size:12px;background:var(--bg);padding:1px 5px;border-radius:4px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;display:none;max-width:90vw;z-index:9}
+</style></head><body>
+<header><div class="top"><span class="dot" id="dot"></span><b id="name">VLC media server</b><span class="muted" id="meta"></span></div>
+<nav id="nav"><a href="#status">Overview</a><a href="#library">Library</a><a href="#settings" data-local>Settings</a><a href="#shares" data-local>Shares &amp; streams</a></nav></header>
+<main>
+<div data-page="status">
+ <section id="sharewarn" class="hidden" style="border-color:var(--danger)"><h2 style="color:var(--danger)">Share not readable</h2><div id="sharewarntext"></div></section>
+ <section><h2>Playing now</h2><div id="streams" class="muted">No active streams</div></section><br>
+ <section><h2>Devices on the network</h2><div id="renderers" class="muted">No devices connected yet</div>
+  <div class="muted" style="margin-top:8px">If a device is detected wrongly, you can assign it a fixed profile here.</div></section><br>
+ <section data-local><h2>Server</h2><div class="row"><button onclick="restart()">Restart</button><button class="danger" onclick="shutdown()">Quit</button>
+  <span class="muted">Log: ~/.vlc-dlna/server.log</span></div></section>
+</div>
+<div data-page="library"><section><h2>Media library</h2><div class="crumbs" id="crumbs"></div><div id="list"></div></section></div>
+<div data-page="settings"><section><div id="settings"></div>
+ <div class="bar"><span class="changed" id="dirty"></span><button onclick="loadSettings()">Discard</button><button class="primary" onclick="saveSettings()">Save</button></div></section></div>
+<div data-page="shares">
+ <section><h2>Shared folders</h2><div id="shares"></div>
+  <div class="row"><input type="text" id="newshare" placeholder="/path/to/folder"><button onclick="addShare()">Share</button></div></section><br>
+ <section><h2>Web streams (internet radio, IPTV)</h2><div id="wstreams"></div>
+  <div class="row"><input type="text" id="wtitle" placeholder="Title"><input type="text" id="wurl" placeholder="http://…" style="flex:2"><button onclick="addStream()">Add</button></div></section>
+</div>
+</main><div id="toast"></div>
+<script>
+const TOKEN="__TOKEN__", LOCAL=__LOCAL__;
+let path=[{id:"0",title:"Home"}], st={}, cfg=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const size=b=>b==null?"":b>1e9?(b/1e9).toFixed(1)+" GB":b>1e6?(b/1e6).toFixed(0)+" MB":(b/1e3).toFixed(0)+" kB";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",4500)}
+async function api(p,write){const r=await fetch("/api/"+p,{method:write?"POST":"GET",headers:write?{"X-Token":TOKEN}:{}});
+ const ct=r.headers.get("content-type")||"";return ct.includes("json")?r.json():r.text()}
+const clean=m=>String(m).replace(/^(OK|ERROR) ?/,"");
+
+/* ---------- Navigation ---------- */
+function route(){let p=(location.hash||"#status").slice(1);if(!LOCAL&&(p==="settings"||p==="shares"))p="status";
+ if(!document.querySelector(`[data-page="${p}"]`))p="status";
+ document.querySelectorAll("[data-page]").forEach(e=>e.classList.toggle("hidden",e.dataset.page!==p));
+ document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+p));
+ if(p==="library")browse();if(p==="settings")loadSettings();if(p==="shares")loadShares()}
+window.addEventListener("hashchange",route);
+if(!LOCAL)document.querySelectorAll("[data-local]").forEach(e=>e.classList.add("hidden"));
+
+/* ---------- Overview ---------- */
+async function del(q,title){const mode=st.delete_mode==="permanent"?"Delete PERMANENTLY":"Move to trash";
+ if(!confirm(`${mode}: "${title}"?`))return;toast(clean(await api("delete?"+q,true)));refresh();if(!$("list").closest(".hidden"))browse()}
+async function refresh(){try{st=await api("status")}catch(e){$("meta").textContent="Server not reachable";$("dot").classList.add("off");return}
+ $("dot").classList.remove("off");$("name").textContent=st.name;
+ const bad=(st.shares||[]).filter(s=>s.error||!s.exists);$("sharewarn").classList.toggle("hidden",!bad.length);
+ $("sharewarntext").innerHTML=bad.map(s=>`<div class="row"><div class="grow"><b>${esc(s.path)}</b><div class="muted">${s.exists?esc(s.error):"Folder or drive not found"}</div></div></div>`).join("")+'<div class="muted">Is the drive connected? On macOS: System Settings, Privacy &amp; Security, Full Disk Access, "+", then add ~/.vlc-dlna/vlc-dlna (Cmd+Shift+G), switch it on and restart the server.</div>';
+ $("meta").textContent=`${st.ip}:${st.port} · v${st.version}`+(st.vlc?"":" · VLC not found!");
+ $("streams").innerHTML=st.streams.length?st.streams.map(s=>`<div class="row"><div class="grow"><b>${esc(s.title)}</b><div class="muted">${esc(s.renderer)} (${esc(s.client)}) · ${esc(s.mode)} · ${size(s.bytes)}</div></div>
+  <button onclick="api('stream/stop?id=${s.id}',true).then(refresh)">Stop</button>${s.deletable&&st.allow_delete?`<button class="danger" onclick='del("id="+encodeURIComponent(${JSON.stringify(s.oid)}),${JSON.stringify(s.title)})'>Delete</button>`:""}</div>`).join(""):"No active streams";
+ const profiles=(cfg&&cfg.profiles)||st.profiles||[];
+ $("renderers").innerHTML=st.renderers.length?st.renderers.map(r=>`<div class="row"><div class="grow"><b>${esc(r.name)}</b> <span class="muted">${esc(r.ip)}${r.forced?" · fixed":""}</span><div class="muted">${esc(r.ua)}</div></div>
+  ${LOCAL?`<select onchange='setProfile(${JSON.stringify(r.ip)},this.value)'><option value="">Automatic</option>${profiles.map(p=>`<option ${r.forced&&p===r.name?"selected":""}>${esc(p)}</option>`).join("")}</select>`:""}</div>`).join(""):"No devices connected yet"}
+async function setProfile(ip,p){toast(clean(await api(`device/profile?ip=${encodeURIComponent(ip)}&profile=${encodeURIComponent(p)}`,true))||"Profile set");refresh()}
+async function waitBack(port){for(let i=0;i<40;i++){await sleep(500);try{const r=await fetch(`http://${location.hostname}:${port}/api/ping`);if(r.ok)return true}catch(e){}}return false}
+async function restart(newPort){toast("Restarting server …");await api("restart",true);const port=newPort||location.port||80;
+ if(await waitBack(port)){if(newPort&&String(newPort)!==location.port){location.href=`http://${location.hostname}:${newPort}/web${location.hash}`;return}
+  toast("Server restarted");refresh();if(cfg)loadSettings()}else toast("Server does not answer, see server.log")}
+async function shutdown(){if(!confirm("Quit the server? Devices can no longer stream."))return;await api("shutdown",true);toast("Server stopped");setTimeout(refresh,800)}
+
+/* ---------- Library ---------- */
+async function browse(){const cur=path[path.length-1];const d=await api("browse?id="+encodeURIComponent(cur.id));
+ $("crumbs").innerHTML=path.map((p,i)=>`<a href="#library" onclick="path=path.slice(0,${i+1});browse();return false">${esc(p.title)}</a>`).join("› ");
+ if(d.error){$("list").innerHTML=`<div class="muted">${esc(d.error)}</div>`;return}
+ $("list").innerHTML=d.items.length?d.items.map(it=>it.container
+  ?`<div class="row folder" onclick='path.push({id:${JSON.stringify(it.id)},title:${JSON.stringify(it.title)}});browse()'><span>📁</span><div class="grow nowrap">${esc(it.title)}</div><span class="muted">${it.count}</span></div>`
+  :`<div class="row"><span>${{video:"🎬",audio:"🎵",image:"🖼️"}[it.kind]||"•"}</span><div class="grow nowrap">${esc(it.title)} <span class="muted">${size(it.size)}</span>
+   ${it.info?`<div class="muted">${esc(it.info)}</div>`:""}${it.watch==="started"?`<div class="prog"><i style="width:${Math.round(it.progress*100)}%"></i></div>`:""}</div>
+   ${it.kind==="video"&&!it.variant?`<button onclick='markWatch(${JSON.stringify(it.id)},${it.watch==="watched"?0:1})' title="${it.watch==="watched"?"Mark as not watched":"Mark as watched"}">${it.watch==="watched"?"Unwatch":"Watched"}</button>`:""}
+   <a href="${esc(it.url)}" target="_blank">Open</a>${it.deletable&&st.allow_delete&&!it.variant?`<button class="danger" onclick='del("id="+encodeURIComponent(${JSON.stringify(it.id)}),${JSON.stringify(it.title)})'>Delete</button>`:""}</div>`).join(""):'<div class="muted">Empty</div>'}
+
+async function markWatch(id,played){toast(clean(await api(`watch?id=${encodeURIComponent(id)}&played=${played}`,true))||"OK");browse()}
+
+/* ---------- Settings ---------- */
+const RES=[["3840x2160","4K (2160p)"],["1920x1080","Full HD (1080p)"],["1280x720","HD (720p)"],["1024x576","SD (576p)"],["854x480","480p (slow Wi-Fi)"]];
+async function rescan(force){toast(clean(await api("meta/rescan?force="+force,true))||"OK");setTimeout(loadSettings,1500)}
+async function loadSettings(){cfg=await api("config.json");const secs={};
+ for(const s of cfg.settings){if(s.key==="transcode.max_height")continue;(secs[s.section]=secs[s.section]||[]).push(s)}
+ let h="";for(const[sec,list]of Object.entries(secs)){h+=`<h2 style="margin-top:${h?"22px":"0"}">${esc(sec)}</h2>`;
+  if(sec==="General")h+=`<div class="field check"><label><input type="checkbox" id="autostart" ${cfg.autostart?"checked":""}>Start the server when you log in</label><div class="hint">Independent of VLC</div></div>`;
+  for(const s of list)h+=fieldHtml(s);
+  if(sec==="Metadata"&&cfg.meta){const m=cfg.meta;h+=`<div class="field"><span>Tools found</span><span>Converting with: <b>${esc(m.engine)}</b><br>ffmpeg: ${esc(m.ffmpeg||"not installed")}<br>ffprobe: ${esc(m.ffprobe||"not installed")}<br>mediainfo: ${esc(m.mediainfo||"not installed")}<br>Spotlight (Finder): ${m.spotlight==="1"?"yes":"no"} · built-in MKV/MP4 reader: yes</span>
+   <div class="hint">ffprobe or mediainfo missing? <code>brew install ffmpeg mediainfo</code></div></div>
+   <div class="field"><span>Index</span><span>${m.indexed} files read${m.pending?`, ${m.pending} in progress`:""} · sources: ${esc(m.by_source)}</span></div>
+   <div class="field"><span></span><span><button type="button" onclick="rescan(0)">Read new files</button> <button type="button" onclick="rescan(1)">Read everything again</button></span></div>`}
+  if(sec==="Media library"&&cfg.meta){const m=cfg.meta;h+=`<div class="field"><span>Contents</span><span>${m.movies} movies · ${m.series} series · ${m.videos} videos in total · ${m.music} tracks · ${m.photos} photos · ${m.watched} watched</span></div>`}}
+ h+=`<div class="muted" style="margin-top:14px">VLC found: ${esc(cfg.vlc_found||"none!")}</div>`;
+ $("settings").innerHTML=h;$("settings").oninput=$("settings").onchange=markDirty;markDirty()}
+function fieldHtml(s){const id="f_"+s.key.replace(".","_"),hint=s.hint?`<div class="hint">${esc(s.hint)}</div>`:"";
+ if(s.key==="transcode.max_width"){const h=cfg.settings.find(x=>x.key==="transcode.max_height").value,cur=`${s.value}x${h}`;
+  const opts=RES.some(r=>r[0]===cur)?RES:[[cur,cur+" (custom)"],...RES];
+  return `<div class="field"><span>Max. resolution</span><select id="f_res" data-orig="${cur}">${opts.map(r=>`<option value="${r[0]}" ${r[0]===cur?"selected":""}>${r[1]}</option>`).join("")}</select></div>`}
+ if(s.type==="bool")return `<div class="field check"><label><input type="checkbox" id="${id}" data-key="${s.key}" data-orig="${s.value?1:0}" ${s.value?"checked":""}>${esc(s.label)}</label>${hint}</div>`;
+ if(s.type==="choice")return `<div class="field"><span>${esc(s.label)}</span><select id="${id}" data-key="${s.key}" data-orig="${esc(s.value)}">${s.choices.map(c=>`<option ${c===s.value?"selected":""}>${esc(c)}</option>`).join("")}</select>${hint}</div>`;
+ const num=s.type==="int";return `<div class="field"><span>${esc(s.label)}</span><input type="${num?"number":"text"}" id="${id}" data-key="${s.key}" data-orig="${esc(s.value)}" value="${esc(s.value)}" ${num?`min="${s.min}" max="${s.max}"`:""}>${hint}</div>`}
+function changes(){const out={};document.querySelectorAll("#settings [data-key]").forEach(e=>{const v=e.type==="checkbox"?(e.checked?"1":"0"):e.value;if(v!==e.dataset.orig)out[e.dataset.key]=v});
+ const r=$("f_res");if(r&&r.value!==r.dataset.orig){const[w,h]=r.value.split("x");out["transcode.max_width"]=w;out["transcode.max_height"]=h}return out}
+function markDirty(){const n=Object.keys(changes()).length+($("autostart")&&$("autostart").checked!==cfg.autostart?1:0);$("dirty").textContent=n?`${n} unsaved change${n>1?"s":""}`:""}
+async function saveSettings(){const ch=changes(),a=$("autostart");let msgs=[];
+ if(a&&a.checked!==cfg.autostart)msgs.push(clean(await api("autostart?enable="+(a.checked?1:0),true))||(a.checked?"Autostart on":"Autostart off"));
+ if(Object.keys(ch).length){const q=Object.entries(ch).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");
+  const r=await api("config/set?"+q,true);if(r.startsWith("ERROR")){toast(clean(r));return}
+  if(r==="OK RESTART"){await restart(ch.port);return}msgs.push("Saved")}
+ toast(msgs.join(" · ")||"No changes");loadSettings();refresh()}
+
+/* ---------- Shares & streams ---------- */
+async function loadShares(){await refresh();cfg=await api("config.json");
+ $("shares").innerHTML=st.shares.length?st.shares.map(s=>`<div class="row"><div class="grow">${esc(s.path)}${s.exists?"":" <span class='muted'>(not found)</span>"}</div><button class="danger" onclick='rmShare(${JSON.stringify(s.path)})'>Remove</button></div>`).join(""):'<div class="muted">No folders shared yet</div>';
+ $("wstreams").innerHTML=cfg.web_streams.length?cfg.web_streams.map(s=>`<div class="row"><div class="grow"><b>${esc(s.title)}</b><div class="muted">${esc(s.url)}</div></div><button class="danger" onclick='rmStream(${JSON.stringify(s.url)})'>Remove</button></div>`).join(""):'<div class="muted">No web streams yet</div>'}
+async function addShare(){const p=$("newshare").value.trim();if(!p)return;const r=await api("share/add?path="+encodeURIComponent(p),true);toast(r==="OK"?"Shared":clean(r));$("newshare").value="";loadShares()}
+async function rmShare(p){if(!confirm("Remove this share? The files stay where they are."))return;await api("share/remove?path="+encodeURIComponent(p),true);path=[path[0]];loadShares()}
+async function addStream(){const r=await api(`webstream/add?title=${encodeURIComponent($("wtitle").value)}&url=${encodeURIComponent($("wurl").value.trim())}`,true);
+ toast(r==="OK"?"Stream added":clean(r));if(r==="OK"){$("wtitle").value=$("wurl").value=""}loadShares()}
+async function rmStream(u){await api("webstream/remove?url="+encodeURIComponent(u),true);loadShares()}
+
+(async()=>{if(LOCAL){try{cfg=await api("config.json")}catch(e){}}await refresh();route()})();setInterval(refresh,3000);
+</script></body></html>
