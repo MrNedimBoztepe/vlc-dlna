@@ -249,3 +249,7 @@ The format test starts a test server with its own share and checks the line form
 VLC browser reads by column: column count, local path, the start second of "Resume" and file names with a tab. It
 needs ffmpeg and ffprobe and is skipped without them. Further tests cover the `vlcrc` merge done by `install` and
 the episode and movie title parsing.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE). VLC itself is GPL licensed as well.
