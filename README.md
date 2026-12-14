@@ -8,13 +8,19 @@ It is a single program with no runtime to install. ffmpeg is optional but recomm
 
 ## Install
 
-Download the program for your system, then run it once with `install`:
+On a Mac with Homebrew:
 
 ```bash
-./vlc-dlna install
+brew install mrnedimboztepe/tap/vlc-dlna
+vlc-dlna install
 ```
 
-This copies the program to `~/.vlc-dlna`, puts three small Lua scripts into VLC's `lua` folder, enables the sidebar
+On Windows and Linux, download the archive for your system from the
+[releases page](https://github.com/MrNedimBoztepe/vlc-dlna/releases), unpack it and run `vlc-dlna install` once in
+that folder. Windows SmartScreen warns about the unsigned program; choose "More info" and "Run anyway". Without
+Homebrew, macOS blocks the downloaded program until you run `xattr -d com.apple.quarantine vlc-dlna`.
+
+Run `vlc-dlna install` again after every update. It copies the program to `~/.vlc-dlna`, puts three small Lua scripts into VLC's `lua` folder, enables the sidebar
 watcher in VLC's `vlcrc`, starts the server at login and starts it right away. `vlc-dlna uninstall` reverses all of
 that and keeps your settings.
 
