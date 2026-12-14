@@ -54,9 +54,9 @@ func removeYears(s string) string {
 }
 
 type episode struct {
-	show            string
-	season, num     int
-	title           string
+	show        string
+	season, num int
+	title       string
 }
 
 func parseEpisode(path, root string) *episode {
@@ -206,10 +206,10 @@ type ScanMedia struct {
 }
 
 type Scan struct {
-	Path               string
-	Dirs, Subs, Lists  []string
-	Media              []ScanMedia
-	Cover              string
+	Path              string
+	Dirs, Subs, Lists []string
+	Media             []ScanMedia
+	Cover             string
 }
 
 type idxEntry struct {
@@ -255,14 +255,14 @@ type Library struct {
 	musicVer int64
 	musicV   *music
 
-	idxMu    sync.Mutex
-	idxTS    time.Time
-	idxUID   int64
-	idx      []*idxEntry
-	idxBusy  sync.Mutex
-	groupsK  [2]int64
-	groupsV  *groups
-	idxGen   int64
+	idxMu   sync.Mutex
+	idxTS   time.Time
+	idxUID  int64
+	idx     []*idxEntry
+	idxBusy sync.Mutex
+	groupsK [2]int64
+	groupsV *groups
+	idxGen  int64
 
 	photoDates sync.Map
 	realdirs   sync.Map

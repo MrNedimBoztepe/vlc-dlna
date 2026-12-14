@@ -337,8 +337,10 @@ func NewSSDP(app *App) *SSDP {
 	return &SSDP{app: app, types: []string{"upnp:rootdevice", DEVICE_TYPE, CDS, CMS, MRR}}
 }
 
-func (s *SSDP) udn() string      { return "uuid:" + s.app.cfg.Str("uuid") }
-func (s *SSDP) location() string { return fmt.Sprintf("http://%s:%d/description.xml", s.app.ip, s.app.port) }
+func (s *SSDP) udn() string { return "uuid:" + s.app.cfg.Str("uuid") }
+func (s *SSDP) location() string {
+	return fmt.Sprintf("http://%s:%d/description.xml", s.app.ip, s.app.port)
+}
 
 func (s *SSDP) targets() [][2]string {
 	out := [][2]string{{s.udn(), s.udn()}}

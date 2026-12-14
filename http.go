@@ -24,7 +24,20 @@ import (
 //go:embed web.html
 var WEB_PAGE string
 
-var nptRe = regexp.MustCompile(`npt=([\d:.]+)`)
+var (
+	nptRe       = regexp.MustCompile(`npt=([\d:.]+)`)
+	nonLetterRe = regexp.MustCompile(`[^a-z]`)
+	streamURLRe = regexp.MustCompile(`^(https?|rtsp|mms)://`)
+)
+
+// hostAllowed blocks DNS rebinding: browsers send the attacker's domain as Host, devices use an IP.
+func hostAllowed(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	return host == "" || strings.EqualFold(host, "localhost") || net.ParseIP(host) != nil
+}
 
 func parseNPT(v string) float64 {
 	m := nptRe.FindStringSubmatch(v)
@@ -63,6 +76,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	x := &req{s, w, r, q}
 	w.Header().Set("Server", SERVER_HEADER)
+	if !hostAllowed(r.Host) {
+		x.text(403, "Forbidden host")
+		return
+	}
 	x.logAccess()
 	defer func() {
 		if e := recover(); e != nil && e != http.ErrAbortHandler {
@@ -211,7 +228,7 @@ func (x *req) vlcAction(name string, head bool) {
 	}
 	switch {
 	case name == "open":
-		page := regexp.MustCompile(`[^a-z]`).ReplaceAllString(x.q["page"], "")
+		page := nonLetterRe.ReplaceAllString(x.q["page"], "")
 		if page == "" {
 			page = "status"
 		}
@@ -245,7 +262,6 @@ func (x *req) authorized() bool {
 	}
 	return subtle.ConstantTimeCompare([]byte(tok), []byte(x.s.app.token)) == 1
 }
-
 
 func (x *req) mediaURL(e *Entry) string {
 	if e.URL != "" {
@@ -632,7 +648,7 @@ func (x *req) api(name string) {
 			}
 		}
 		if name == "webstream/add" {
-			if !regexp.MustCompile(`^(https?|rtsp|mms)://`).MatchString(u) {
+			if !streamURLRe.MatchString(u) {
 				x.text(400, "ERROR URL must start with http://, https://, rtsp:// or mms://")
 				return
 			}
@@ -961,9 +977,9 @@ func (x *req) serveMedia(head bool) {
 		// progress = highest delivered byte position (TVs seek via Range); short reads (index at the
 		// end of the file, previews, pre-buffering) do not count as watching
 		openEnded := end == size-1
-		enough := float64(st.Bytes) >= max(8*1024*1024, float64(size)*0.02) || (size < 16*1024*1024 && start == 0)
+		enough := float64(st.Bytes.Load()) >= max(8*1024*1024, float64(size)*0.02) || (size < 16*1024*1024 && start == 0)
 		if (e.Kind == "video" || e.Kind == "audio") && size > 0 && openEnded && enough && time.Since(st.Started) >= 5*time.Second {
-			x.s.app.watch.Record(e.Path, float64(start+st.Bytes)/float64(size))
+			x.s.app.watch.Record(e.Path, float64(start+st.Bytes.Load())/float64(size))
 		}
 	}()
 	rf, _ := x.w.(io.ReaderFrom) // uses sendfile (zero copy) for *os.File sources
@@ -981,7 +997,7 @@ func (x *req) serveMedia(head bool) {
 			sent, err = io.CopyN(x.w, f, n)
 		}
 		remaining -= sent
-		st.Bytes += sent
+		st.Bytes.Add(sent)
 		if err != nil || sent == 0 {
 			break
 		}
@@ -1072,7 +1088,7 @@ func (x *req) serveTranscode(head bool) {
 			if fl != nil {
 				fl.Flush()
 			}
-			st.Bytes += int64(n)
+			st.Bytes.Add(int64(n))
 		}
 		if err != nil {
 			return

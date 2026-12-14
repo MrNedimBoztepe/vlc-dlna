@@ -41,18 +41,7 @@ func TestBrowseTxtFormat(t *testing.T) {
 	writeJSON(filepath.Join(home, "cache", "watch.json"), map[string]Watch{
 		film: {Progress: 0.5, Last: float64(time.Now().Unix())}})
 
-	exe := filepath.Join(tmp, exeName())
-	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, out)
-	}
-	port := freePort(t)
-	cmd := exec.Command(exe, "-no-ssdp", "-port", strconv.Itoa(port), "-share", media)
-	cmd.Env = append(os.Environ(), "VLC_DLNA_HOME="+home,
-		"PATH="+filepath.Dir(ffprobe)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	port := startServer(t, home, media, filepath.Dir(ffprobe))
 
 	get := func(oid string) ([]string, error) {
 		r, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/browse.txt?id=%s", port, url.QueryEscape(oid)))
@@ -197,5 +186,86 @@ func TestParseEpisodeAndMovie(t *testing.T) {
 	}
 	if got := movieTitle("/m/The.Godfather.1972.German.1080p.BluRay.x264.mkv"); got != "The Godfather (1972)" {
 		t.Errorf("movie title: %q", got)
+	}
+}
+
+// startServer builds the program and runs it with its own home and share; it stops when the test ends.
+func startServer(t *testing.T, home, share, extraPath string) int {
+	exe := filepath.Join(t.TempDir(), exeName())
+	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	port := freePort(t)
+	cmd := exec.Command(exe, "-no-ssdp", "-port", strconv.Itoa(port), "-share", share)
+	cmd.Env = append(os.Environ(), "VLC_DLNA_HOME="+home,
+		"PATH="+extraPath+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	for i := 0; i < 50; i++ {
+		if r, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/ping", port)); err == nil {
+			r.Body.Close()
+			return port
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("server did not start")
+	return 0
+}
+
+// TestDeleteStaysInShares: the delete API must never touch files outside the shared folders.
+func TestDeleteStaysInShares(t *testing.T) {
+	tmp := realPath(t.TempDir())
+	home, share, outside := filepath.Join(tmp, "home"), filepath.Join(tmp, "share"), filepath.Join(tmp, "outside.mp4")
+	os.MkdirAll(home, 0o755)
+	os.MkdirAll(share, 0o755)
+	inside := filepath.Join(share, "inside.mp4")
+	for _, f := range []string{inside, outside} {
+		os.WriteFile(f, []byte("x"), 0o644)
+	}
+	link := filepath.Join(share, "link.mp4")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	writeJSON(filepath.Join(home, "config.json"), map[string]any{"delete_mode": "permanent"})
+	port := startServer(t, home, share, "")
+	token := strings.TrimSpace(string(must(os.ReadFile(filepath.Join(home, "token")))))
+	del := func(p string) string {
+		r, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/delete?path=%s&token=%s", port, url.QueryEscape(p), token))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		return string(must(io.ReadAll(r.Body)))
+	}
+	for _, p := range []string{filepath.Join(share, "..", "outside.mp4"), link, outside} {
+		if r := del(p); !strings.HasPrefix(r, "ERROR") {
+			t.Errorf("delete %s: want ERROR, got %q", p, r)
+		}
+	}
+	if !exists(outside) {
+		t.Fatal("file outside the share was deleted")
+	}
+	if r := del(inside); !strings.HasPrefix(r, "OK") || exists(inside) {
+		t.Errorf("delete inside the share failed: %q", r)
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func TestHostAllowed(t *testing.T) {
+	for host, want := range map[string]bool{
+		"127.0.0.1:9050": true, "localhost:9050": true, "[::1]:9050": true, "192.168.1.5:9050": true,
+		"192.168.1.5": true, "": true, "attacker.example:9050": false, "localhost.attacker.example": false,
+	} {
+		if got := hostAllowed(host); got != want {
+			t.Errorf("hostAllowed(%q) = %v, want %v", host, got, want)
+		}
 	}
 }

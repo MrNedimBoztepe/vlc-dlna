@@ -369,7 +369,7 @@ func (a *App) checkTree() {
 	old := a.treeSig
 	a.treeMu.Unlock()
 	if old != "" && nw != old {
-		a.Changed("0")          // DLNA devices learn about it too
+		a.Changed("0")         // DLNA devices learn about it too
 		a.lib.MediaIndex(true) // tree.txt already has the new state afterwards
 	}
 	a.treeMu.Lock()
@@ -452,9 +452,6 @@ func (a *App) Delete(oid, path string) (bool, string) {
 	if stopped > 0 && runtime.GOOS == "windows" {
 		time.Sleep(500 * time.Millisecond) // Windows: the file handle must be released first
 	}
-	a.thumbs.Drop(path)
-	a.meta.Drop(path)
-	a.watch.Drop(path)
 	mode := a.cfg.Str("delete_mode")
 	var errs []string
 	for _, v := range victims {
@@ -469,6 +466,11 @@ func (a *App) Delete(oid, path string) (bool, string) {
 			logf("ERROR", "Delete failed %s: %v", v, err)
 		} else {
 			logf("INFO", "Deleted (%s): %s", mode, v)
+			if v == path { // keep watch status and metadata if the file stays
+				a.thumbs.Drop(path)
+				a.meta.Drop(path)
+				a.watch.Drop(path)
+			}
 		}
 	}
 	prel := filepath.Dir(rel)

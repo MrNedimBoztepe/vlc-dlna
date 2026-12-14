@@ -67,19 +67,19 @@ var SETTINGS = map[string]setting{
 	"show_recent": {"bool", nil, false}, "recent_count": {"int", []string{"5", "1000"}, false},
 	"thumbnails": {"bool", nil, false}, "thumbnail_seek": {"int", []string{"0", "3600"}, false},
 	"thumbnail_workers": {"int", []string{"1", "8"}, true},
-	"allow_delete": {"bool", nil, false}, "delete_via_upnp": {"bool", nil, false},
+	"allow_delete":      {"bool", nil, false}, "delete_via_upnp": {"bool", nil, false},
 	"delete_mode":     {"choice", []string{"trash", "permanent"}, false},
 	"delete_sidecars": {"bool", nil, false}, "web_lan_access": {"bool", nil, false},
-	"transcode.video_bitrate": {"int", []string{"500", "100000"}, false},
-	"transcode.max_width":     {"int", []string{"320", "7680"}, false},
-	"transcode.max_height":    {"int", []string{"240", "4320"}, false},
-	"transcode.x264_preset":   {"choice", []string{"ultrafast", "superfast", "veryfast", "faster", "fast", "medium"}, false},
-	"transcode.audio_codec":   {"choice", []string{"a52", "mp4a", "mpga"}, false},
-	"transcode.audio_bitrate": {"int", []string{"64", "640"}, false},
+	"transcode.video_bitrate":      {"int", []string{"500", "100000"}, false},
+	"transcode.max_width":          {"int", []string{"320", "7680"}, false},
+	"transcode.max_height":         {"int", []string{"240", "4320"}, false},
+	"transcode.x264_preset":        {"choice", []string{"ultrafast", "superfast", "veryfast", "faster", "fast", "medium"}, false},
+	"transcode.audio_codec":        {"choice", []string{"a52", "mp4a", "mpga"}, false},
+	"transcode.audio_bitrate":      {"int", []string{"64", "640"}, false},
 	"transcode.audio_only_bitrate": {"int", []string{"64", "320"}, false},
-	"start_with_vlc":  {"bool", nil, false},
-	"metadata_source": {"choice", []string{"auto", "ffprobe", "mediainfo", "spotlight", "builtin", "off"}, false},
-	"ffprobe_path":    {"str", nil, false}, "mediainfo_path": {"str", nil, false},
+	"start_with_vlc":               {"bool", nil, false},
+	"metadata_source":              {"choice", []string{"auto", "ffprobe", "mediainfo", "spotlight", "builtin", "off"}, false},
+	"ffprobe_path":                 {"str", nil, false}, "mediainfo_path": {"str", nil, false},
 	"smart_transcode":  {"bool", nil, false},
 	"transcode_engine": {"choice", []string{"auto", "ffmpeg", "vlc"}, false},
 	"ffmpeg_path":      {"str", nil, false}, "hw_accel": {"bool", nil, false},
@@ -214,9 +214,9 @@ func (c *Config) Set(k string, v any) {
 	c.Save()
 }
 
-func (c *Config) Str(k string) string  { return asStr(c.Get(k)) }
-func (c *Config) Bool(k string) bool   { return asBool(c.Get(k)) }
-func (c *Config) Int(k string) int     { return asInt(c.Get(k)) }
+func (c *Config) Str(k string) string { return asStr(c.Get(k)) }
+func (c *Config) Bool(k string) bool  { return asBool(c.Get(k)) }
+func (c *Config) Int(k string) int    { return asInt(c.Get(k)) }
 func (c *Config) Map(k string) map[string]any {
 	m, _ := c.Get(k).(map[string]any)
 	if m == nil {

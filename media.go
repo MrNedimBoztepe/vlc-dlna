@@ -208,13 +208,13 @@ var BUILTIN_RENDERERS = []map[string]any{
 }
 
 type Renderer struct {
-	Name           string
-	patterns       []string // klein geschrieben, Teilstring-Suche
-	formats        map[string]map[string]bool // nil = alles
-	ExternalSubs   bool
-	mimeOver       map[string]string
-	vcodecs        map[string]bool // nil = alles
-	acodecs        map[string]bool
+	Name         string
+	patterns     []string                   // klein geschrieben, Teilstring-Suche
+	formats      map[string]map[string]bool // nil = alles
+	ExternalSubs bool
+	mimeOver     map[string]string
+	vcodecs      map[string]bool // nil = alles
+	acodecs      map[string]bool
 }
 
 func set(s string) map[string]bool {
@@ -587,4 +587,3 @@ func runTimeout(d time.Duration, args ...string) error {
 		return fmt.Errorf("%s: timed out", args[0])
 	}
 }
-

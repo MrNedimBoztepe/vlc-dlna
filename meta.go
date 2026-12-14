@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -73,7 +74,7 @@ func (m Meta) Tracks(k string) []map[string]any {
 type Stream struct {
 	ID, Path, Client, Mode, Title, Renderer string
 	Started                                 time.Time
-	Bytes                                   int64
+	Bytes                                   atomic.Int64
 	cancel                                  chan struct{}
 	once                                    sync.Once
 	proc                                    *exec.Cmd
@@ -160,7 +161,7 @@ func (ss *Streams) Snapshot() []map[string]any {
 	for _, s := range ss.hits(func(*Stream) bool { return true }) {
 		out = append(out, map[string]any{"id": s.ID, "path": s.Path, "client": s.Client, "mode": s.Mode,
 			"title": s.Title, "renderer": s.Renderer, "started": float64(s.Started.UnixNano()) / 1e9,
-			"bytes": s.Bytes})
+			"bytes": s.Bytes.Load()})
 	}
 	return out
 }
