@@ -269,3 +269,57 @@ func TestHostAllowed(t *testing.T) {
 		}
 	}
 }
+
+// TestBrokenConfigIsKept: a config with a JSON error must not be replaced by the defaults.
+func TestBrokenConfigIsKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	broken := `{"name":"Mine","shares":["/tmp"],}`
+	os.WriteFile(path, []byte(broken), 0o644)
+	NewConfig(path)
+	if got, err := os.ReadFile(path + ".broken"); err != nil || string(got) != broken {
+		t.Errorf("broken config not kept: %q %v", got, err)
+	}
+}
+
+// TestVariantMustBeOffered: an X id may only carry a variant the server lists itself.
+func TestVariantMustBeOffered(t *testing.T) {
+	tmp := realPath(t.TempDir())
+	share := filepath.Join(tmp, "share")
+	os.MkdirAll(share, 0o755)
+	os.WriteFile(filepath.Join(share, "movie.mkv"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(share, "movie.de.srt"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(tmp, "secret.srt"), []byte("x"), 0o644)
+	cfg := NewConfig(filepath.Join(tmp, "config.json"))
+	cfg.Set("shares", []any{share})
+	l := NewLibrary(cfg)
+	key := l.Shares()[0].Key
+	for v, want := range map[string]bool{"none": true, "sub:movie.de.srt": true, "sub:../secret.srt": false, "atrack:-1": false} {
+		if got := l.Get(makeID("X", key, "movie.mkv", v)) != nil; got != want {
+			t.Errorf("variant %q: got entry %v, want %v", v, got, want)
+		}
+	}
+}
+
+// TestReversedRange: "bytes=5-1" has no valid bytes and must get 416, not an empty 206.
+func TestReversedRange(t *testing.T) {
+	tmp := realPath(t.TempDir())
+	home, share := filepath.Join(tmp, "home"), filepath.Join(tmp, "share")
+	os.MkdirAll(home, 0o755)
+	os.MkdirAll(share, 0o755)
+	os.WriteFile(filepath.Join(share, "clip.mp4"), []byte("0123456789"), 0o644)
+	port := startServer(t, home, share, "")
+	key := NewLibrary(NewConfig(filepath.Join(home, "config.json"))).Shares()[0].Key
+	u := fmt.Sprintf("http://127.0.0.1:%d/media/%s/clip.mp4", port, makeID("S", key, "clip.mp4"))
+	for rng, want := range map[string]int{"bytes=5-1": 416, "bytes=2-4": 206} {
+		req, _ := http.NewRequest("GET", u, nil)
+		req.Header.Set("Range", rng)
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		if r.StatusCode != want {
+			t.Errorf("%s: got %d, want %d", rng, r.StatusCode, want)
+		}
+	}
+}

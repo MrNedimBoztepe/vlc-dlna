@@ -38,7 +38,7 @@ func defaultConfig() map[string]any {
 		"shares": []any{}, "web_streams": []any{},
 		"hide_extensions": true, "show_transcode_folder": true, "show_recent": true, "recent_count": 50.0,
 		"thumbnails": true, "thumbnail_seek": 30.0, "thumbnail_workers": 2.0,
-		"allow_delete": true, "delete_via_upnp": true, "delete_mode": "trash", "delete_sidecars": true,
+		"allow_delete": true, "delete_via_upnp": false, "delete_mode": "trash", "delete_sidecars": true,
 		"web_lan_access": true, "vlc_path": "",
 		"transcode": map[string]any{
 			"video_bitrate": 8000.0, "max_width": 1920.0, "max_height": 1080.0, "x264_preset": "veryfast",
@@ -56,7 +56,7 @@ func defaultConfig() map[string]any {
 
 type setting struct {
 	typ     string
-	lim     []string // choice: erlaubte Werte; int: [min, max]
+	lim     []string // choice: allowed values; int: [min, max]
 	restart bool
 }
 
@@ -147,9 +147,10 @@ var SETTING_LABELS = map[string][3]string{
 
 // Config keeps the JSON configuration as a free-form map.
 type Config struct {
-	path string
-	mu   sync.RWMutex
-	data map[string]any
+	path   string
+	mu     sync.RWMutex
+	saveMu sync.Mutex
+	data   map[string]any
 }
 
 func NewConfig(path string) *Config {
@@ -163,7 +164,9 @@ func (c *Config) load() {
 	if b, err := os.ReadFile(c.path); err == nil {
 		var user map[string]any
 		if err := json.Unmarshal(b, &user); err != nil {
-			logf("ERROR", "Konfiguration fehlerhaft (%s): %v", c.path, err)
+			// keep the user's file: the defaults saved below would overwrite it
+			os.Rename(c.path, c.path+".broken")
+			logf("ERROR", "Config is not valid JSON (%v), kept it as %s.broken", err, c.path)
 		}
 		for k, v := range user {
 			if vm, ok := v.(map[string]any); ok {
@@ -188,6 +191,8 @@ func (c *Config) load() {
 }
 
 func (c *Config) Save() {
+	c.saveMu.Lock() // two writers on the same .tmp file can leave broken JSON
+	defer c.saveMu.Unlock()
 	c.mu.RLock()
 	b, _ := json.MarshalIndent(c.data, "", "  ")
 	c.mu.RUnlock()
@@ -292,14 +297,14 @@ func SettingGet(c *Config, key string) any {
 func SettingSet(c *Config, key, raw string) (bool, string, bool) {
 	s, ok := SETTINGS[key]
 	if !ok {
-		return false, "Unbekannte Einstellung: " + key, false
+		return false, "Unknown setting: " + key, false
 	}
 	raw = strings.TrimSpace(raw)
 	var val any
 	switch s.typ {
 	case "bool":
 		switch strings.ToLower(raw) {
-		case "1", "true", "ja", "yes", "on":
+		case "1", "true", "yes", "on":
 			val = true
 		default:
 			val = false
@@ -321,7 +326,7 @@ func SettingSet(c *Config, key, raw string) (bool, string, bool) {
 			found = found || x == raw
 		}
 		if !found {
-			return false, fmt.Sprintf("%s: erlaubt sind %s", key, strings.Join(s.lim, ", ")), false
+			return false, fmt.Sprintf("%s: allowed values are %s", key, strings.Join(s.lim, ", ")), false
 		}
 		val = raw
 	case "ip":
@@ -331,7 +336,7 @@ func SettingSet(c *Config, key, raw string) (bool, string, bool) {
 		val = raw
 	default:
 		if key == "name" && raw == "" {
-			return false, "Name darf nicht leer sein", false
+			return false, "Name must not be empty", false
 		}
 		if key == "vlc_path" && raw != "" {
 			if _, err := os.Stat(raw); err != nil {
@@ -356,7 +361,7 @@ func SettingSet(c *Config, key, raw string) (bool, string, bool) {
 	}
 	c.mu.Unlock()
 	c.Save()
-	return true, "gespeichert", s.restart
+	return true, "saved", s.restart
 }
 
 func newUUID() string {

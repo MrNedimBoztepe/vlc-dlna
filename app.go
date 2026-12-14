@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -865,5 +864,3 @@ func chooseSubtitle(mode, audioLang string, audioPrefs, subPrefs, extSubs []stri
 	}
 	return nil
 }
-
-var _ = exec.Command

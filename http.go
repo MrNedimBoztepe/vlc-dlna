@@ -946,7 +946,7 @@ func (x *req) serveMedia(head bool) {
 			v, _ := strconv.ParseInt(m[2], 10, 64)
 			start = max(0, size-v)
 		}
-		if start >= size {
+		if start >= size || end < start {
 			x.send(416, "", "", map[string]string{"Content-Range": fmt.Sprintf("bytes */%d", size)}, head)
 			return
 		}

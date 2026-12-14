@@ -87,10 +87,10 @@ async function refresh(){try{st=await api("status")}catch(e){$("meta").textConte
  $("sharewarntext").innerHTML=bad.map(s=>`<div class="row"><div class="grow"><b>${esc(s.path)}</b><div class="muted">${s.exists?esc(s.error):"Folder or drive not found"}</div></div></div>`).join("")+'<div class="muted">Is the drive connected? On macOS: System Settings, Privacy &amp; Security, Full Disk Access, "+", then add ~/.vlc-dlna/vlc-dlna (Cmd+Shift+G), switch it on and restart the server.</div>';
  $("meta").textContent=`${st.ip}:${st.port} · v${st.version}`+(st.vlc?"":" · VLC not found!");
  $("streams").innerHTML=st.streams.length?st.streams.map(s=>`<div class="row"><div class="grow"><b>${esc(s.title)}</b><div class="muted">${esc(s.renderer)} (${esc(s.client)}) · ${esc(s.mode)} · ${size(s.bytes)}</div></div>
-  <button onclick="api('stream/stop?id=${s.id}',true).then(refresh)">Stop</button>${s.deletable&&st.allow_delete?`<button class="danger" onclick='del("id="+encodeURIComponent(${JSON.stringify(s.oid)}),${JSON.stringify(s.title)})'>Delete</button>`:""}</div>`).join(""):"No active streams";
+  <button onclick="api('stream/stop?id=${s.id}',true).then(refresh)">Stop</button>${s.deletable&&st.allow_delete?`<button class="danger" onclick='del("id="+encodeURIComponent(${esc(JSON.stringify(s.oid))}),${esc(JSON.stringify(s.title))})'>Delete</button>`:""}</div>`).join(""):"No active streams";
  const profiles=(cfg&&cfg.profiles)||st.profiles||[];
  $("renderers").innerHTML=st.renderers.length?st.renderers.map(r=>`<div class="row"><div class="grow"><b>${esc(r.name)}</b> <span class="muted">${esc(r.ip)}${r.forced?" · fixed":""}</span><div class="muted">${esc(r.ua)}</div></div>
-  ${LOCAL?`<select onchange='setProfile(${JSON.stringify(r.ip)},this.value)'><option value="">Automatic</option>${profiles.map(p=>`<option ${r.forced&&p===r.name?"selected":""}>${esc(p)}</option>`).join("")}</select>`:""}</div>`).join(""):"No devices connected yet"}
+  ${LOCAL?`<select onchange='setProfile(${esc(JSON.stringify(r.ip))},this.value)'><option value="">Automatic</option>${profiles.map(p=>`<option ${r.forced&&p===r.name?"selected":""}>${esc(p)}</option>`).join("")}</select>`:""}</div>`).join(""):"No devices connected yet"}
 async function setProfile(ip,p){toast(clean(await api(`device/profile?ip=${encodeURIComponent(ip)}&profile=${encodeURIComponent(p)}`,true))||"Profile set");refresh()}
 async function waitBack(port){for(let i=0;i<40;i++){await sleep(500);try{const r=await fetch(`http://${location.hostname}:${port}/api/ping`);if(r.ok)return true}catch(e){}}return false}
 async function restart(newPort){toast("Restarting server …");await api("restart",true);const port=newPort||location.port||80;
@@ -103,11 +103,11 @@ async function browse(){const cur=path[path.length-1];const d=await api("browse?
  $("crumbs").innerHTML=path.map((p,i)=>`<a href="#library" onclick="path=path.slice(0,${i+1});browse();return false">${esc(p.title)}</a>`).join("› ");
  if(d.error){$("list").innerHTML=`<div class="muted">${esc(d.error)}</div>`;return}
  $("list").innerHTML=d.items.length?d.items.map(it=>it.container
-  ?`<div class="row folder" onclick='path.push({id:${JSON.stringify(it.id)},title:${JSON.stringify(it.title)}});browse()'><span>📁</span><div class="grow nowrap">${esc(it.title)}</div><span class="muted">${it.count}</span></div>`
+  ?`<div class="row folder" onclick='path.push({id:${esc(JSON.stringify(it.id))},title:${esc(JSON.stringify(it.title))}});browse()'><span>📁</span><div class="grow nowrap">${esc(it.title)}</div><span class="muted">${it.count}</span></div>`
   :`<div class="row"><span>${{video:"🎬",audio:"🎵",image:"🖼️"}[it.kind]||"•"}</span><div class="grow nowrap">${esc(it.title)} <span class="muted">${size(it.size)}</span>
    ${it.info?`<div class="muted">${esc(it.info)}</div>`:""}${it.watch==="started"?`<div class="prog"><i style="width:${Math.round(it.progress*100)}%"></i></div>`:""}</div>
-   ${it.kind==="video"&&!it.variant?`<button onclick='markWatch(${JSON.stringify(it.id)},${it.watch==="watched"?0:1})' title="${it.watch==="watched"?"Mark as not watched":"Mark as watched"}">${it.watch==="watched"?"Unwatch":"Watched"}</button>`:""}
-   <a href="${esc(it.url)}" target="_blank">Open</a>${it.deletable&&st.allow_delete&&!it.variant?`<button class="danger" onclick='del("id="+encodeURIComponent(${JSON.stringify(it.id)}),${JSON.stringify(it.title)})'>Delete</button>`:""}</div>`).join(""):'<div class="muted">Empty</div>'}
+   ${it.kind==="video"&&!it.variant?`<button onclick='markWatch(${esc(JSON.stringify(it.id))},${it.watch==="watched"?0:1})' title="${it.watch==="watched"?"Mark as not watched":"Mark as watched"}">${it.watch==="watched"?"Unwatch":"Watched"}</button>`:""}
+   <a href="${esc(it.url)}" target="_blank">Open</a>${it.deletable&&st.allow_delete&&!it.variant?`<button class="danger" onclick='del("id="+encodeURIComponent(${esc(JSON.stringify(it.id))}),${esc(JSON.stringify(it.title))})'>Delete</button>`:""}</div>`).join(""):'<div class="muted">Empty</div>'}
 
 async function markWatch(id,played){toast(clean(await api(`watch?id=${encodeURIComponent(id)}&played=${played}`,true))||"OK");browse()}
 
@@ -145,8 +145,8 @@ async function saveSettings(){const ch=changes(),a=$("autostart");let msgs=[];
 
 /* ---------- Shares & streams ---------- */
 async function loadShares(){await refresh();cfg=await api("config.json");
- $("shares").innerHTML=st.shares.length?st.shares.map(s=>`<div class="row"><div class="grow">${esc(s.path)}${s.exists?"":" <span class='muted'>(not found)</span>"}</div><button class="danger" onclick='rmShare(${JSON.stringify(s.path)})'>Remove</button></div>`).join(""):'<div class="muted">No folders shared yet</div>';
- $("wstreams").innerHTML=cfg.web_streams.length?cfg.web_streams.map(s=>`<div class="row"><div class="grow"><b>${esc(s.title)}</b><div class="muted">${esc(s.url)}</div></div><button class="danger" onclick='rmStream(${JSON.stringify(s.url)})'>Remove</button></div>`).join(""):'<div class="muted">No web streams yet</div>'}
+ $("shares").innerHTML=st.shares.length?st.shares.map(s=>`<div class="row"><div class="grow">${esc(s.path)}${s.exists?"":" <span class='muted'>(not found)</span>"}</div><button class="danger" onclick='rmShare(${esc(JSON.stringify(s.path))})'>Remove</button></div>`).join(""):'<div class="muted">No folders shared yet</div>';
+ $("wstreams").innerHTML=cfg.web_streams.length?cfg.web_streams.map(s=>`<div class="row"><div class="grow"><b>${esc(s.title)}</b><div class="muted">${esc(s.url)}</div></div><button class="danger" onclick='rmStream(${esc(JSON.stringify(s.url))})'>Remove</button></div>`).join(""):'<div class="muted">No web streams yet</div>'}
 async function addShare(){const p=$("newshare").value.trim();if(!p)return;const r=await api("share/add?path="+encodeURIComponent(p),true);toast(r==="OK"?"Shared":clean(r));$("newshare").value="";loadShares()}
 async function rmShare(p){if(!confirm("Remove this share? The files stay where they are."))return;await api("share/remove?path="+encodeURIComponent(p),true);path=[path[0]];loadShares()}
 async function addStream(){const r=await api(`webstream/add?title=${encodeURIComponent($("wtitle").value)}&url=${encodeURIComponent($("wurl").value.trim())}`,true);

@@ -1631,11 +1631,15 @@ func (l *Library) Get(oid string) *Entry {
 		case p == "Y":
 			return l.Item(oid, "R", path, "", -1, 0, "", nil)
 		case p == "X" && len(parts) == 3:
-			suffix := ""
+			// the variant comes from the client: accept only ones we offer ("sub:../x.srt" escapes the share)
+			suffix, known := "", false
 			for _, v := range l.variants(path, mediaKind(path), nil) {
 				if v.id == parts[2] {
-					suffix = v.suffix
+					suffix, known = v.suffix, true
 				}
+			}
+			if !known {
+				return nil
 			}
 			return l.Item(oid, makeID("T", key, parentRel), path, l.TitleFor(filepath.Base(path))+suffix, -1, 0, parts[2], nil)
 		}

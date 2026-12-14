@@ -111,7 +111,7 @@ The "Media library" folder sits at the top of the share list:
 
 | From | How |
 |---|---|
-| A device | UPnP `DestroyObject`, e.g. in BubbleUPnP, Kodi or other control points. Files are marked deletable (`restricted="0"`) |
+| A device | UPnP `DestroyObject`, e.g. in BubbleUPnP, Kodi or other control points. Off by default because any device on the network could use it; turn on "Allow deleting from DLNA devices and apps" in the settings. Files are then marked deletable (`restricted="0"`) |
 | Web interface | Tap "Delete" under "Playing now" or in the library, also while streaming |
 | VLC | "Delete current file from the server" or in the browser. On success VLC stops the file and moves to the next one |
 
