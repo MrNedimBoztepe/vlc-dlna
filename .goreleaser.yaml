@@ -1,0 +1,36 @@
+version: 2
+
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.VERSION={{.Version}}"]
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [README.md, LICENSE]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+brews:
+  - repository:
+      owner: MrNedimBoztepe
+      name: homebrew-tap
+    homepage: https://github.com/MrNedimBoztepe/vlc-dlna
+    description: DLNA/UPnP media server for VLC with extension and sidebar
+    license: GPL-3.0-only
+    install: bin.install "vlc-dlna"
+    caveats: |
+      Run this once after installing and after every upgrade:
+        vlc-dlna install
+      It sets up the VLC extension and sidebar and starts the server at login.
+      For converting and thumbnails: brew install ffmpeg mediainfo
+    test: assert_match version.to_s, shell_output("#{bin}/vlc-dlna version")

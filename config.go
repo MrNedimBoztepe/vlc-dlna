@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-const VERSION = "0.4.0"
+var VERSION = "dev" // set at release time via -ldflags "-X main.VERSION=…"
 
 var (
 	APP_DIR       = appDir()
