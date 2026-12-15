@@ -20,19 +20,23 @@ checksum:
 changelog:
   disable: true
 
-brews:
+homebrew_casks:
   - repository:
       owner: MrNedimBoztepe
       name: homebrew-tap
     homepage: https://github.com/MrNedimBoztepe/vlc-dlna
     description: DLNA/UPnP media server for VLC with extension and sidebar
-    license: GPL-3.0-only
     dependencies:
-      - name: ffmpeg
-    install: bin.install "vlc-dlna"
+      - formula: ffmpeg
+    hooks:
+      post:
+        # casks keep the download quarantine, which blocks the unsigned program
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/vlc-dlna"]
+          end
     caveats: |
       Run this once after installing and after every upgrade:
         vlc-dlna install
       It sets up the VLC extension and sidebar and starts the server at login.
       ffmpeg comes along for converting, thumbnails and metadata.
-    test: assert_match version.to_s, shell_output("#{bin}/vlc-dlna version")
