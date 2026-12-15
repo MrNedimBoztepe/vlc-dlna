@@ -24,7 +24,9 @@ Run `vlc-dlna install` again after every update. It copies the program to `~/.vl
 watcher in VLC's `vlcrc`, starts the server at login and starts it right away. `vlc-dlna uninstall` reverses all of
 that and keeps your settings.
 
-For converting, thumbnails and metadata, install ffmpeg and mediainfo. On a Mac: `brew install ffmpeg mediainfo`.
+Homebrew installs ffmpeg along with vlc-dlna. On Windows and Linux, install it yourself for converting, thumbnails
+and metadata: `winget install ffmpeg` or `sudo apt install ffmpeg`. mediainfo is optional;
+it only fills in metadata when ffprobe is missing.
 
 Then restart VLC and open the extension:
 
