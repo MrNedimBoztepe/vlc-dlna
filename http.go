@@ -2,7 +2,7 @@ package main
 
 import (
 	"crypto/subtle"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -23,6 +23,11 @@ import (
 
 //go:embed web.html
 var WEB_PAGE string
+
+// the web interface's fonts, served locally so the page works offline and asks no third party
+//
+//go:embed fonts/*.woff2
+var webFonts embed.FS
 
 var (
 	nptRe       = regexp.MustCompile(`npt=([\d:.]+)`)
@@ -179,6 +184,13 @@ func (x *req) route(head bool) {
 		x.send(200, app.Description(), `text/xml; charset="utf-8"`, nil, head)
 	case p == "/cds.xml" || p == "/cms.xml" || p == "/mrr.xml":
 		x.send(200, app.scpd[p[1:4]], `text/xml; charset="utf-8"`, nil, head)
+	case strings.HasPrefix(p, "/font/"):
+		b, err := webFonts.ReadFile("fonts/" + filepath.Base(p))
+		if err != nil {
+			x.send(404, "Not found", "", nil, head)
+			return
+		}
+		x.send(200, string(b), "font/woff2", map[string]string{"Cache-Control": "max-age=604800"}, head)
 	case strings.HasPrefix(p, "/icon/"):
 		size := 48
 		if strings.Contains(p, "120") {

@@ -12,7 +12,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [README.md, LICENSE]
+    files: [README.md, LICENSE, fonts/OFL-*.txt]
 
 checksum:
   name_template: checksums.txt
