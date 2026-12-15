@@ -123,6 +123,22 @@ files go with it. Only files inside shared folders can be deleted.
 
 Most TVs have no delete button. The web interface on a phone and apps like BubbleUPnP fill that gap.
 
+### One share per device
+
+Turn on "One share per device" in the settings, and each device on the network sees a single share. Under
+"Devices on the network" you pick the share for each device and a default for devices without one ("Nothing" is
+allowed). A device that is limited this way finds nothing from other shares, not in the folders, the media library,
+"Recently added" or the search, and not by a direct link. This computer always sees everything.
+
+The server tells devices apart by their MAC address, so a new IP from the router changes nothing. It reads the
+address from the system's ARP table, which only works for devices in the same network without a router in between.
+On macOS the server needs the Local Network permission for that (System Settings, Privacy & Security, Local
+Network). Without it every device gets the default share. Phones with a rotating private Wi-Fi address also fall
+back to the default when their address changes.
+
+This keeps content apart in a household. It is not access control: DLNA has no login, and anyone who sets their
+device to someone else's MAC address sees that share.
+
 ## Browser in the VLC window
 
 VLC > Extensions > DLNA media server opens on the "Browse" page, a folder browser where nothing starts on its own.
@@ -201,6 +217,8 @@ computer itself get the VLC profile automatically, so nothing gets converted wit
 | `recent_count` | `50` | Entries in "Recently added" |
 | `thumbnail_seek`, `thumbnail_workers` | `30`, `2` | Second for the thumbnail, parallel thumbnail jobs |
 | `start_with_vlc` | `true` | The sidebar starts the server when VLC starts |
+| `share_per_device` | `false` | Each device sees only one share |
+| `device_shares` | empty | Share per MAC address, `default` for all others (`{"default": "/Media/Kids"}`) |
 | `renderers`, `renderer_overrides` | empty | Own device profiles, fixed profile per IP (`{"192.168.1.20": "Samsung TV"}`) |
 | `vlc_path` | automatic | Path to VLC, if it is not found |
 | `metadata_source` | `auto` | `auto`, `ffprobe`, `mediainfo`, `spotlight`, `builtin` or `off` |

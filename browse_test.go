@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -321,5 +322,51 @@ func TestReversedRange(t *testing.T) {
 		if r.StatusCode != want {
 			t.Errorf("%s: got %d, want %d", rng, r.StatusCode, want)
 		}
+	}
+}
+
+// TestSharePerDevice: with share_per_device a LAN device sees only its share (here the default),
+// cannot fetch an item of another share by its ID, and this computer still sees everything.
+func TestSharePerDevice(t *testing.T) {
+	tmp := realPath(t.TempDir())
+	kids, private := filepath.Join(tmp, "kids"), filepath.Join(tmp, "private")
+	for _, d := range []string{kids, private} {
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "clip.mp4"), []byte("x"), 0o644)
+	}
+	cfg := NewConfig(filepath.Join(tmp, "config.json"))
+	cfg.Set("shares", []any{kids, private})
+	cfg.Set("share_per_device", true)
+	app := &App{cfg: cfg, lib: NewLibrary(cfg), ip: "192.0.2.1"}
+	privKey := app.lib.Shares()[1].Key
+	privItem := makeID("S", privKey, "clip.mp4")
+	lan := func(ip string) *Library {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = ip + ":5000"
+		return (&req{s: &Server{app: app}, r: r}).lib()
+	}
+	// 192.0.2.77 has no ARP entry, so it is an unknown device
+	if n := len(lan("192.0.2.77").Children("0")); n != 0 {
+		t.Errorf("unknown device without a default sees %d entries, want 0", n)
+	}
+	cfg.Set("device_shares", map[string]any{"default": kids})
+	dev := lan("192.0.2.77")
+	if s := dev.Shares(); len(s) != 1 || s[0].Path != kids {
+		t.Errorf("device sees shares %v, want only %s", s, kids)
+	}
+	if dev.Get(privItem) != nil {
+		t.Error("device can open an item of a share it must not see")
+	}
+	if lan("127.0.0.1").Get(privItem) == nil || lan("192.0.2.1").Get(privItem) == nil {
+		t.Error("this computer must see every share")
+	}
+	if got := normMAC("? (192.168.1.5) at 0:7a:a4:cb:48:fc on en1"); got != "00:7a:a4:cb:48:fc" {
+		t.Errorf("normMAC macOS = %q", got)
+	}
+	if got := normMAC("  192.168.1.5   0A-7A-A4-CB-48-FC   dynamic"); got != "0a:7a:a4:cb:48:fc" {
+		t.Errorf("normMAC Windows = %q", got)
+	}
+	if got := normMAC("2:0:0:0:0:0"); got != "" {
+		t.Errorf("the masked macOS address must not count as a MAC, got %q", got)
 	}
 }

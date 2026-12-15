@@ -21,6 +21,8 @@ type App struct {
 	ip        string
 	token     string
 	lib       *Library
+	viewsMu   sync.Mutex
+	views     map[string]*Library // share path -> library that sees only that share ("" = none)
 	meta      *MetaStore
 	watch     *WatchStore
 	renderers *RendererRegistry
@@ -59,8 +61,57 @@ func NewApp(cfg *Config, port int, ip string) *App {
 	return a
 }
 
-func (a *App) Changed(containerIDs ...string) {
+// bump invalidates the main library and every per-device view, which all share one update ID.
+func (a *App) bump() int64 {
 	uid := a.lib.Bump()
+	a.viewsMu.Lock()
+	for _, v := range a.views {
+		v.Bump()
+		v.updateID.Store(uid)
+	}
+	a.viewsMu.Unlock()
+	return uid
+}
+
+// deviceShare is the share a LAN device may see with share_per_device: its own, else the default, else none ("").
+func (a *App) deviceShare(mac string) string {
+	m := a.cfg.Map("device_shares")
+	want := asStr(m["default"])
+	if v, ok := m[mac]; ok && mac != "" {
+		want = asStr(v)
+	}
+	for _, s := range a.lib.Shares() {
+		if s.Path == want {
+			return want
+		}
+	}
+	return ""
+}
+
+// deviceLib is the library a LAN device sees: one share or nothing.
+func (a *App) deviceLib(ip string) *Library {
+	share := a.deviceShare(macFor(ip))
+	a.viewsMu.Lock()
+	defer a.viewsMu.Unlock()
+	if v := a.views[share]; v != nil {
+		return v
+	}
+	shares := []any{}
+	if share != "" {
+		shares = []any{share}
+	}
+	v := NewLibrary(a.cfg.WithShares(shares))
+	v.Meta, v.Watch = a.meta, a.watch
+	v.updateID.Store(a.lib.UpdateID())
+	if a.views == nil {
+		a.views = map[string]*Library{}
+	}
+	a.views[share] = v
+	return v
+}
+
+func (a *App) Changed(containerIDs ...string) {
+	uid := a.bump()
 	props := []prop{{"SystemUpdateID", strconv.FormatInt(uid, 10)}}
 	if len(containerIDs) > 0 {
 		var parts []string
@@ -424,12 +475,12 @@ func (a *App) MetaStatus() map[string]any {
 
 // ---- Deleting ----
 
-func (a *App) Delete(oid, path string) (bool, string) {
+func (a *App) Delete(lib *Library, oid, path string) (bool, string) {
 	if !a.cfg.Bool("allow_delete") {
 		return false, "Deleting is disabled in the settings"
 	}
 	if oid != "" {
-		e := a.lib.Get(oid)
+		e := lib.Get(oid)
 		if e == nil || e.Container || e.Path == "" {
 			return false, "Object not found or not deletable"
 		}
@@ -439,7 +490,7 @@ func (a *App) Delete(oid, path string) (bool, string) {
 		return false, "No path"
 	}
 	path = realPath(path)
-	key, rel, ok := a.lib.Locate(path)
+	key, rel, ok := lib.Locate(path)
 	if !ok || !isFile(path) {
 		return false, "File is not inside a shared folder"
 	}

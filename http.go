@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,12 +107,33 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// onlyIP keeps the rows whose field equals ip.
+func onlyIP(rows []map[string]any, field, ip string) []map[string]any {
+	out := []map[string]any{}
+	for _, r := range rows {
+		if asStr(r[field]) == ip {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func (x *req) ip() string {
 	h, _, _ := net.SplitHostPort(x.r.RemoteAddr)
 	return h
 }
 
 func (x *req) isLocal() bool { ip := x.ip(); return ip == "127.0.0.1" || ip == "::1" }
+
+// lib is the library this client may see: with share_per_device a LAN device gets only its share.
+// This computer (VLC, the web interface) always sees everything.
+func (x *req) lib() *Library {
+	app := x.s.app
+	if x.isLocal() || x.ip() == app.ip || !app.cfg.Bool("share_per_device") {
+		return app.lib
+	}
+	return app.deviceLib(x.ip())
+}
 
 // logAccess: first request of a LAN device per hour shows up in the log (helps with troubleshooting).
 func (x *req) logAccess() {
@@ -300,10 +322,11 @@ func (x *req) api(name string) {
 	switch name {
 	case "status":
 		var shares []map[string]any
-		for _, s := range app.lib.Shares() {
+		lib := x.lib()
+		for _, s := range lib.Shares() {
 			errMsg := ""
-			if s.Exists && app.lib.Scan(s.Path) == nil {
-				if v, ok := app.lib.ScanErrors.Load(s.Path); ok {
+			if s.Exists && lib.Scan(s.Path) == nil {
+				if v, ok := lib.ScanErrors.Load(s.Path); ok {
 					errMsg = v.(string)
 				}
 			}
@@ -312,9 +335,21 @@ func (x *req) api(name string) {
 		if shares == nil {
 			shares = []map[string]any{}
 		}
+		renderers, streams := app.renderers.Snapshot(), app.streams.Snapshot()
+		if lib != app.lib { // a device restricted to one share sees only itself
+			renderers, streams = onlyIP(renderers, "ip", x.ip()), onlyIP(streams, "client", x.ip())
+		}
+		devShares := cfg.Map("device_shares")
+		for _, r := range renderers {
+			if x.isLocal() {
+				mac := macFor(asStr(r["ip"]))
+				r["mac"], r["share"] = mac, devShares[mac]
+			}
+		}
 		x.json(map[string]any{"name": cfg.Str("name"), "version": VERSION, "ip": app.ip, "port": app.port,
 			"uptime": int(time.Since(app.started).Seconds()), "shares": shares,
-			"renderers": app.renderers.Snapshot(), "streams": app.streams.Snapshot(),
+			"renderers": renderers, "streams": streams,
+			"share_per_device": cfg.Bool("share_per_device"), "default_share": devShares["default"],
 			"allow_delete": cfg.Bool("allow_delete"), "delete_mode": cfg.Str("delete_mode"),
 			"update_id": app.lib.UpdateID(), "vlc": findVLC(cfg)}, 200)
 		return
@@ -323,14 +358,14 @@ func (x *req) api(name string) {
 		if oid == "" {
 			oid = "0"
 		}
-		obj := app.lib.Get(oid)
+		obj := x.lib().Get(oid)
 		if obj == nil {
 			x.json(map[string]any{"error": "Not found"}, 404)
 			return
 		}
 		out := []map[string]any{}
 		if obj.Container {
-			for _, e := range app.lib.Children(oid) {
+			for _, e := range x.lib().Children(oid) {
 				d := map[string]any{"id": e.ID, "title": e.Title, "container": e.Container}
 				if e.Container {
 					d["count"] = e.Count
@@ -538,9 +573,9 @@ func (x *req) api(name string) {
 		var ok bool
 		var msg string
 		if id, has := q["id"]; has {
-			ok, msg = app.Delete(id, "")
+			ok, msg = app.Delete(x.lib(), id, "")
 		} else {
-			ok, msg = app.Delete("", q["path"])
+			ok, msg = app.Delete(x.lib(), "", q["path"])
 		}
 		if ok {
 			x.text(200, "OK "+msg)
@@ -549,7 +584,7 @@ func (x *req) api(name string) {
 		}
 		return
 	case "watch":
-		e := app.lib.Get(q["id"])
+		e := x.lib().Get(q["id"])
 		if e == nil || e.Container || e.Path == "" {
 			x.text(404, "ERROR unknown")
 			return
@@ -560,7 +595,7 @@ func (x *req) api(name string) {
 		return
 	case "meta/rescan":
 		app.meta.Rescan(q["force"] == "1")
-		app.lib.Bump()
+		app.bump()
 		x.text(200, "OK")
 		return
 	case "stream/stop":
@@ -649,6 +684,31 @@ func (x *req) api(name string) {
 			return
 		}
 		app.renderers.SetOverride(ip, prof)
+		x.text(200, "OK")
+	case "device/share": // ip "default" sets the share for devices without their own
+		ip, share := q["ip"], q["share"]
+		key := "default"
+		if ip != "default" {
+			if key = macFor(ip); key == "" {
+				x.text(400, "ERROR MAC address of this device is unknown")
+				return
+			}
+		}
+		if share != "" && !slices.ContainsFunc(app.lib.Shares(), func(s Share) bool { return s.Path == share }) {
+			x.text(400, "ERROR unknown share")
+			return
+		}
+		m := map[string]any{} // a copy: the stored map must not change outside Set
+		for k, v := range cfg.Map("device_shares") {
+			m[k] = v
+		}
+		if share == "" && key != "default" {
+			delete(m, key)
+		} else {
+			m[key] = share
+		}
+		cfg.Set("device_shares", m)
+		app.Changed()
 		x.text(200, "OK")
 	case "webstream/add", "webstream/remove":
 		u := strings.TrimSpace(q["url"])
@@ -804,7 +864,7 @@ func (x *req) soap(svc, action string, args map[string]string, r *Renderer) (soa
 		if oid == "" {
 			oid = "0"
 		}
-		obj := app.lib.Get(oid)
+		obj := x.lib().Get(oid)
 		if args["BrowseFlag"] == "BrowseMetadata" {
 			if obj == nil {
 				return nil, &soapFault{701, "No such object"}
@@ -814,20 +874,20 @@ func (x *req) soap(svc, action string, args map[string]string, r *Renderer) (soa
 		if obj == nil || !obj.Container {
 			return nil, &soapFault{701, "No such object"}
 		}
-		items, total := page(app.lib.Children(oid), args)
+		items, total := page(x.lib().Children(oid), args)
 		return browseResult(items, total), nil
 	case "cds.Search":
 		crit := args["SearchCriteria"]
 		if crit == "" {
 			crit = "*"
 		}
-		items, total := page(app.lib.Search(crit, 500), args)
+		items, total := page(x.lib().Search(crit, 500), args)
 		return browseResult(items, total), nil
 	case "cds.DestroyObject":
 		if !(app.cfg.Bool("allow_delete") && app.cfg.Bool("delete_via_upnp")) {
 			return nil, &soapFault{711, "Restricted object"}
 		}
-		ok, msg := app.Delete(args["ObjectID"], "")
+		ok, msg := app.Delete(x.lib(), args["ObjectID"], "")
 		logf("INFO", "DestroyObject from %s (%s): %s", x.ip(), r.Name, msg)
 		if !ok {
 			code := 711
@@ -908,7 +968,7 @@ func (x *req) itemFromPath(prefix string) *Entry {
 	if err != nil {
 		return nil
 	}
-	return x.s.app.lib.Get(oid)
+	return x.lib().Get(oid)
 }
 
 func (x *req) dlnaHeaders(e *Entry, transcoded bool) map[string]string {
@@ -1143,7 +1203,7 @@ func (x *req) serveSub(head bool) {
 		return
 	}
 	oid, _ := url.PathUnescape(rest[0])
-	e := x.s.app.lib.Get(oid)
+	e := x.lib().Get(oid)
 	idx, err := strconv.Atoi(strings.SplitN(rest[1], ".", 2)[0])
 	if e == nil || err != nil || idx < 0 || idx >= len(e.Subs) {
 		x.send(404, "", "", nil, head)

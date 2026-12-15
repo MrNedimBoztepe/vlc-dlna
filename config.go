@@ -39,7 +39,7 @@ func defaultConfig() map[string]any {
 		"hide_extensions": true, "show_transcode_folder": true, "show_recent": true, "recent_count": 50.0,
 		"thumbnails": true, "thumbnail_seek": 30.0, "thumbnail_workers": 2.0,
 		"allow_delete": true, "delete_via_upnp": false, "delete_mode": "trash", "delete_sidecars": true,
-		"web_lan_access": true, "vlc_path": "",
+		"web_lan_access": true, "vlc_path": "", "share_per_device": false, "device_shares": map[string]any{},
 		"transcode": map[string]any{
 			"video_bitrate": 8000.0, "max_width": 1920.0, "max_height": 1080.0, "x264_preset": "veryfast",
 			"audio_codec": "a52", "audio_bitrate": 448.0, "audio_only_codec": "mp3", "audio_only_bitrate": 320.0,
@@ -69,7 +69,7 @@ var SETTINGS = map[string]setting{
 	"thumbnail_workers": {"int", []string{"1", "8"}, true},
 	"allow_delete":      {"bool", nil, false}, "delete_via_upnp": {"bool", nil, false},
 	"delete_mode":     {"choice", []string{"trash", "permanent"}, false},
-	"delete_sidecars": {"bool", nil, false}, "web_lan_access": {"bool", nil, false},
+	"delete_sidecars": {"bool", nil, false}, "web_lan_access": {"bool", nil, false}, "share_per_device": {"bool", nil, false},
 	"transcode.video_bitrate":      {"int", []string{"500", "100000"}, false},
 	"transcode.max_width":          {"int", []string{"320", "7680"}, false},
 	"transcode.max_height":         {"int", []string{"240", "4320"}, false},
@@ -99,7 +99,7 @@ var SETTING_ORDER = []string{"name", "port", "bind_ip", "vlc_path", "start_with_
 	"ffmpeg_path", "hw_accel", "audio_languages", "subtitle_languages", "subtitle_mode", "language_transcode",
 	"show_resume", "metadata_source", "ffprobe_path", "mediainfo_path", "smart_transcode", "show_media_library",
 	"watched_threshold", "mark_watched", "show_music_library", "music_tag_titles", "allow_delete",
-	"delete_via_upnp", "delete_mode", "delete_sidecars", "web_lan_access"}
+	"delete_via_upnp", "delete_mode", "delete_sidecars", "web_lan_access", "share_per_device"}
 
 var SETTING_LABELS = map[string][3]string{
 	"name":                         {"General", "Server name", "How the server shows up on TVs and other devices"},
@@ -143,10 +143,13 @@ var SETTING_LABELS = map[string][3]string{
 	"delete_mode":                  {"Deleting & security", "Deleted files", "trash = move to trash, permanent = delete for good"},
 	"delete_sidecars":              {"Deleting & security", "Also delete matching subtitles", ""},
 	"web_lan_access":               {"Deleting & security", "Web interface reachable on the home network", "Then every device on the home network can browse and delete"},
+	"share_per_device":             {"Deleting & security", "One share per device", "Each device sees only the share you pick for it under Devices, recognized by its MAC address. Devices without one see nothing. This computer sees everything"},
 }
 
 // Config keeps the JSON configuration as a free-form map.
 type Config struct {
+	parent *Config // set on a view made by WithShares
+	shares []any
 	path   string
 	mu     sync.RWMutex
 	saveMu sync.Mutex
@@ -203,7 +206,16 @@ func (c *Config) Save() {
 	}
 }
 
+// WithShares returns a view of c that reads every setting from c but sees only the given shares.
+func (c *Config) WithShares(shares []any) *Config { return &Config{parent: c, shares: shares} }
+
 func (c *Config) Get(k string) any {
+	if c.parent != nil {
+		if k == "shares" {
+			return c.shares
+		}
+		return c.parent.Get(k)
+	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if v, ok := c.data[k]; ok {
@@ -213,6 +225,10 @@ func (c *Config) Get(k string) any {
 }
 
 func (c *Config) Set(k string, v any) {
+	if c.parent != nil {
+		c.parent.Set(k, v)
+		return
+	}
 	c.mu.Lock()
 	c.data[k] = v
 	c.mu.Unlock()

@@ -138,7 +138,7 @@ a{color:var(--color-ink)}
  <section id="sharewarn" class="warn hidden"><h2>Share not readable</h2><div id="sharewarntext"></div></section>
  <div class="edition" aria-label="Server state"><div><b id="n-streams">0</b><span>playing now</span></div><div><b id="n-devices">0</b><span>devices seen</span></div><div><b id="n-shares">0</b><span>shared folders</span></div></div>
  <section><h2>Playing now</h2><div id="streams" class="empty">No active streams</div></section>
- <section><h2>Devices on the network</h2><p class="lede">If a device is detected wrongly, you can assign it a fixed profile here.</p><div id="renderers" class="empty">No devices connected yet</div></section>
+ <section><h2>Devices on the network</h2><p class="lede">If a device is detected wrongly, you can assign it a fixed profile here.</p><div id="defshare" class="field hidden"></div><div id="renderers" class="empty">No devices connected yet</div></section>
  <section data-local><h2>Server</h2><div class="actions"><button type="button" onclick="restart()">Restart</button><button type="button" class="danger" onclick="shutdown()">Quit</button>
   <span class="muted">Log: <code>~/.vlc-dlna/server.log</code></span></div></section>
 </div>
@@ -186,10 +186,15 @@ async function refresh(){try{st=await api("status")}catch(e){$("meta").textConte
  $("streams").className=st.streams.length?"":"empty";
  $("streams").innerHTML=st.streams.length?st.streams.map(s=>`<div class="row"><div class="grow"><div class="title">${esc(s.title)}</div><div class="muted">${esc(s.renderer)} on ${esc(s.client)}</div></div>
   <span class="mode">${esc(s.mode)}</span><span class="size">${size(s.bytes)}</span><span class="actions"><button type="button" onclick="api('stream/stop?id=${s.id}',true).then(refresh)">Stop</button>${s.deletable&&st.allow_delete?`<button type="button" class="danger" onclick='del("id="+encodeURIComponent(${esc(JSON.stringify(s.oid))}),${esc(JSON.stringify(s.title))})'>Delete</button>`:""}</span></div>`).join(""):"No active streams";
- const profiles=(cfg&&cfg.profiles)||st.profiles||[];
+ const profiles=(cfg&&cfg.profiles)||st.profiles||[],perDev=LOCAL&&st.share_per_device;
  $("renderers").className=st.renderers.length?"":"empty";
- $("renderers").innerHTML=st.renderers.length?st.renderers.map(r=>`<div class="row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${esc(r.ip)}${r.forced?", fixed profile":""}</div><div class="muted nowrap">${esc(r.ua)}</div></div>
-  ${LOCAL?`<select aria-label="Profile for ${esc(r.ip)}" onchange='setProfile(${esc(JSON.stringify(r.ip))},this.value)'><option value="">Automatic</option>${profiles.map(p=>`<option ${r.forced&&p===r.name?"selected":""}>${esc(p)}</option>`).join("")}</select>`:""}</div>`).join(""):"No devices connected yet"}
+ $("renderers").innerHTML=st.renderers.length?st.renderers.map(r=>`<div class="row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${esc(r.ip)}${r.mac?", "+esc(r.mac):""}${r.forced?", fixed profile":""}</div><div class="muted nowrap">${esc(r.ua)}</div></div>
+  ${LOCAL?`<select aria-label="Profile for ${esc(r.ip)}" onchange='setProfile(${esc(JSON.stringify(r.ip))},this.value)'><option value="">Automatic</option>${profiles.map(p=>`<option ${r.forced&&p===r.name?"selected":""}>${esc(p)}</option>`).join("")}</select>`:""}
+  ${perDev?(r.mac?`<select aria-label="Share for ${esc(r.ip)}" onchange='setShare(${esc(JSON.stringify(r.ip))},this.value)'>${shareOpts(r.share,"Default share")}</select>`:'<span class="muted">MAC unknown</span>'):""}</div>`).join(""):"No devices connected yet";
+ $("defshare").classList.toggle("hidden",!perDev);
+ if(perDev&&!$("defshare").contains(document.activeElement))$("defshare").innerHTML=`<label for="f_defshare">Devices without their own share see</label><select id="f_defshare" onchange='setShare("default",this.value)'>${shareOpts(st.default_share,"Nothing")}</select>`}
+const shareOpts=(cur,none)=>`<option value="">${none}</option>`+(st.shares||[]).map(s=>`<option value="${esc(s.path)}" ${s.path===cur?"selected":""}>${esc(s.name)}</option>`).join("");
+async function setShare(ip,share){toast(clean(await api(`device/share?ip=${encodeURIComponent(ip)}&share=${encodeURIComponent(share)}`,true))||"Share set");refresh()}
 async function setProfile(ip,p){toast(clean(await api(`device/profile?ip=${encodeURIComponent(ip)}&profile=${encodeURIComponent(p)}`,true))||"Profile set");refresh()}
 async function waitBack(port){for(let i=0;i<40;i++){await sleep(500);try{const r=await fetch(`http://${location.hostname}:${port}/api/ping`);if(r.ok)return true}catch(e){}}return false}
 async function restart(newPort){toast("Restarting server …");await api("restart",true);const port=newPort||location.port||80;
