@@ -35,16 +35,17 @@ button,input,select{font:inherit;color:inherit}
 .wrap{max-width:var(--measure);margin-inline:auto;padding-inline:var(--space-5)}
 
 /* ---- masthead: the server's name in the hairline capitals ---- */
-header{border-bottom:1px solid var(--color-rule)}
+/* the title scrolls away, the page tabs stay at the top */
+.tabs{position:sticky;top:0;z-index:5;background:var(--color-paper);border-bottom:1px solid var(--color-rule)}
 .top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--space-2) var(--space-5);padding-top:var(--space-6)}
 .top b{font:200 var(--text-3xl)/1 var(--font-display);text-transform:uppercase;letter-spacing:var(--tracking-display);overflow-wrap:break-word;min-width:0}
 .where{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-4);align-items:baseline;font-size:var(--text-xs);color:var(--color-muted)}
 .status{color:var(--color-ink-2);font-weight:600}
 .status.off{color:var(--color-danger)}
-header nav{display:flex;gap:var(--space-5);overflow-x:auto;scrollbar-width:none;margin-top:var(--space-4)}
-header nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--color-muted);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;transition:color var(--dur-micro) ease-out,border-color var(--dur-micro) ease-out}
-header nav a:hover{color:var(--color-ink)}
-header nav a.on{color:var(--color-ink);border-bottom-color:var(--color-accent)}
+.tabs nav{display:flex;gap:var(--space-5);overflow-x:auto;scrollbar-width:none;padding-top:var(--space-3)}
+.tabs nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--color-muted);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;transition:color var(--dur-micro) ease-out,border-color var(--dur-micro) ease-out}
+.tabs nav a:hover{color:var(--color-ink)}
+.tabs nav a.on{color:var(--color-ink);border-bottom-color:var(--color-accent)}
 
 /* ---- pages: sheets under hairlines, no boxes ---- */
 main{padding-block:var(--space-6) var(--space-8)}
@@ -130,8 +131,8 @@ a{color:var(--color-ink)}
  <symbol id="i-image" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M3 14l4.5-4.5 3.5 3.5 2-2 4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></symbol>
  <symbol id="i-file" viewBox="0 0 20 20"><path d="M5 2.5h6.5l3.5 3.5v11.5H5z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></symbol>
 </defs></svg>
-<header><div class="wrap"><div class="top"><b id="name">VLC media server</b><div class="where"><span class="status" id="dot" role="status">Connecting</span><span id="meta"></span></div></div>
-<nav id="nav" aria-label="Pages"><a href="#status">Overview</a><a href="#library">Library</a><a href="#settings" data-local>Settings</a><a href="#shares" data-local>Shares &amp; streams</a></nav></div></header>
+<header><div class="wrap"><div class="top"><b id="name">VLC media server</b><div class="where"><span class="status" id="dot" role="status">Connecting</span><span id="meta"></span></div></div></div></header>
+<div class="tabs"><nav class="wrap" id="nav" aria-label="Pages"><a href="#status">Overview</a><a href="#library">Library</a><a href="#settings" data-local>Settings</a><a href="#shares" data-local>Shares &amp; streams</a></nav></div>
 <main class="wrap">
 <div data-page="status">
  <section id="sharewarn" class="warn hidden"><h2>Share not readable</h2><div id="sharewarntext"></div></section>
