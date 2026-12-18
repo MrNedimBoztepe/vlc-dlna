@@ -185,7 +185,7 @@ async function refresh(){try{st=await api("status")}catch(e){$("meta").textConte
  $("meta").textContent=`${st.ip}:${st.port}, version ${st.version}`+(st.vlc?"":", VLC not found!");
  $("streams").className=st.streams.length?"":"empty";
  $("streams").innerHTML=st.streams.length?st.streams.map(s=>`<div class="row"><div class="grow"><div class="title">${esc(s.title)}</div><div class="muted">${esc(s.renderer)} on ${esc(s.client)}</div></div>
-  <span class="mode">${esc(s.mode)}</span><span class="size">${size(s.bytes)}</span><span class="actions"><button type="button" onclick="api('stream/stop?id=${s.id}',true).then(refresh)">Stop</button>${s.deletable&&st.allow_delete?`<button type="button" class="danger" onclick='del("id="+encodeURIComponent(${esc(JSON.stringify(s.oid))}),${esc(JSON.stringify(s.title))})'>Delete</button>`:""}</span></div>`).join(""):"No active streams";
+  <span class="mode">${esc(s.mode)}</span><span class="size">${size(s.bytes)}</span><span class="actions"><button type="button" onclick="api('stream/stop?id=${s.id}',true).then(refresh)">Stop</button>${s.path&&st.allow_delete?`<button type="button" class="danger" onclick='del("path="+encodeURIComponent(${esc(JSON.stringify(s.path))}),${esc(JSON.stringify(s.title))})'>Delete</button>`:""}</span></div>`).join(""):"No active streams";
  const profiles=(cfg&&cfg.profiles)||st.profiles||[],perDev=LOCAL&&st.share_per_device;
  $("renderers").className=st.renderers.length?"":"empty";
  $("renderers").innerHTML=st.renderers.length?st.renderers.map(r=>`<div class="row"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${esc(r.ip)}${r.mac?", "+esc(r.mac):""}${r.forced?", fixed profile":""}</div><div class="muted nowrap">${esc(r.ua)}</div></div>

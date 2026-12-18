@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -369,4 +370,50 @@ func TestSharePerDevice(t *testing.T) {
 	if got := normMAC("2:0:0:0:0:0"); got != "" {
 		t.Errorf("the masked macOS address must not count as a MAC, got %q", got)
 	}
+}
+
+// TestStopEndsPausedStream: a paused device reads nothing, so the server's write blocks. Stop must end it anyway.
+func TestStopEndsPausedStream(t *testing.T) {
+	tmp := realPath(t.TempDir())
+	home, share := filepath.Join(tmp, "home"), filepath.Join(tmp, "share")
+	os.MkdirAll(home, 0o755)
+	os.MkdirAll(share, 0o755)
+	clip := filepath.Join(share, "clip.mp4")
+	os.WriteFile(clip, nil, 0o644)
+	os.Truncate(clip, 64<<20) // more than the socket buffers hold
+	port := startServer(t, home, share, "")
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	key := NewLibrary(NewConfig(filepath.Join(home, "config.json"))).Shares()[0].Key
+	media, err := http.Get(base + "/media/" + makeID("S", key, "clip.mp4") + "/clip.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer media.Body.Close() // never read: the device is paused
+	streams := func() []map[string]any {
+		r, err := http.Get(base + "/api/status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		var st struct{ Streams []map[string]any }
+		json.NewDecoder(r.Body).Decode(&st)
+		return st.Streams
+	}
+	s := streams()
+	if len(s) != 1 {
+		t.Fatalf("got %d streams, want 1", len(s))
+	}
+	token, _ := os.ReadFile(filepath.Join(home, "token"))
+	req, _ := http.NewRequest("POST", base+"/api/stream/stop?id="+s[0]["id"].(string), nil)
+	req.Header.Set("X-Token", strings.TrimSpace(string(token)))
+	if r, err := http.DefaultClient.Do(req); err != nil || r.StatusCode != 200 {
+		t.Fatalf("stop: %v %v", r, err)
+	}
+	for i := 0; i < 20; i++ {
+		if len(streams()) == 0 {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Error("the stream is still open 2 s after stop")
 }

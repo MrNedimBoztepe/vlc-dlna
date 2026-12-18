@@ -1043,7 +1043,7 @@ func (x *req) serveMedia(head bool) {
 	if head || length <= 0 {
 		return
 	}
-	st := x.s.app.streams.Add(&Stream{Path: e.Path, Title: e.Title, Client: x.ip(), Renderer: r.Name, Mode: "direct"})
+	st := x.s.app.streams.Add(&Stream{Path: e.Path, Title: e.Title, Client: x.ip(), Renderer: r.Name, Mode: "direct", abort: x.abortWrite})
 	defer func() {
 		x.s.app.streams.Remove(st.ID)
 		// progress = highest delivered byte position (TVs seek via Range); short reads (index at the
@@ -1075,6 +1075,9 @@ func (x *req) serveMedia(head bool) {
 		}
 	}
 }
+
+// abortWrite makes a blocked write to the client fail at once, which closes the connection.
+func (x *req) abortWrite() { http.NewResponseController(x.w).SetWriteDeadline(time.Now()) }
 
 func (x *req) serveTranscode(head bool) {
 	e := x.itemFromPath("/transcode/")
@@ -1123,7 +1126,7 @@ func (x *req) serveTranscode(head bool) {
 	}
 	// one transcoding process per device (TVs open new connections when seeking)
 	app.streams.StopTranscodesFor(x.ip())
-	st := app.streams.Add(&Stream{Path: e.Path, Title: e.Title, Client: x.ip(), Renderer: r.Name, Mode: "transcoded"})
+	st := app.streams.Add(&Stream{Path: e.Path, Title: e.Title, Client: x.ip(), Renderer: r.Name, Mode: "transcoded", abort: x.abortWrite})
 	what := "Transcoding"
 	if plan.copyVideo {
 		what = "Copying video, converting audio"

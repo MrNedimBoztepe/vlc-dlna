@@ -76,6 +76,7 @@ type Stream struct {
 	Started                                 time.Time
 	Bytes                                   atomic.Int64
 	cancel                                  chan struct{}
+	abort                                   func() // ends a write that blocks because the device is paused or slow
 	once                                    sync.Once
 	proc                                    *exec.Cmd
 	mu                                      sync.Mutex
@@ -93,7 +94,12 @@ func (s *Stream) Cancelled() bool {
 func (s *Stream) SetProc(c *exec.Cmd) { s.mu.Lock(); s.proc = c; s.mu.Unlock() }
 
 func (s *Stream) stop() {
-	s.once.Do(func() { close(s.cancel) })
+	s.once.Do(func() {
+		close(s.cancel)
+		if s.abort != nil {
+			s.abort()
+		}
+	})
 	s.mu.Lock()
 	if s.proc != nil && s.proc.Process != nil && s.proc.ProcessState == nil {
 		s.proc.Process.Kill()
